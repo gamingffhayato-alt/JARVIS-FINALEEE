@@ -3,3 +3,4 @@ nixPkgs = ["cairo", "libffi", "glib", "pango", "gdk-pixbuf"]
 
 [phases.install]
 cmds = ["pip install -r requirements.txt"]
+tool.vercel.entrypoint
