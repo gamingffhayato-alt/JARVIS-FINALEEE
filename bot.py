@@ -6,6 +6,7 @@ generates Nano Banana diagrams.
 Errors are forwarded to a separate error-reporting bot.
 """
 
+import hmac
 import os
 import io
 import re
@@ -851,8 +852,33 @@ def main():
 
     app.add_error_handler(global_error_handler)
 
-    logger.info("EduBot is running. Press Ctrl+C to stop.")
-    app.run_polling(drop_pending_updates=True)
+    # HTTPX request URLs can contain the Telegram token.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    public_url = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
+    if not public_url:
+        if os.environ.get("RENDER"):
+            raise RuntimeError("A Render web service needs RENDER_EXTERNAL_URL")
+        logger.info("Starting Telegram polling")
+        app.run_polling(drop_pending_updates=True)
+        return
+
+    if not public_url.startswith("https://"):
+        raise RuntimeError("RENDER_EXTERNAL_URL must use HTTPS")
+
+    # Keep the bot token out of the public URL. Use a stable secret across restarts.
+    path = "telegram"
+    secret = hmac.digest(
+        BOT_TOKEN.encode(), f"telegram-webhook:{public_url}".encode(), "sha256"
+    ).hex()
+    logger.info("Starting Telegram webhook")
+    app.run_webhook(
+        listen="0.0.0.0",
+        port=int(os.environ.get("PORT", "10000")),
+        url_path=path,
+        webhook_url=f"{public_url}/{path}",
+        secret_token=secret,
+        drop_pending_updates=False,
+    )
 
 
 if __name__ == "__main__":
